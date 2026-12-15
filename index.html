@@ -2,23 +2,74 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lily Point-Lines</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>To AJ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:none}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #to,#hint,#msg{position:fixed;left:0;right:0;text-align:center;pointer-events:none;font-family:'Pacifico','Segoe Print','Comic Sans MS',cursive;color:#ffe6ee;text-shadow:0 0 14px rgba(255,120,170,.7),0 0 2px #000;opacity:0;transition:opacity 1.2s ease;box-sizing:border-box;padding:0 6vw}
+  #to{top:max(16px,env(safe-area-inset-top));font-size:clamp(20px,4vw,32px);letter-spacing:.04em}
+  #hint{bottom:max(3.5vh,env(safe-area-inset-bottom));font-size:clamp(17px,3vw,26px);letter-spacing:.03em;transition:opacity .8s ease}
+  #msg{bottom:max(3.5vh,env(safe-area-inset-bottom));font-size:clamp(24px,5vw,44px);transition:opacity 2.4s ease,transform 2.4s ease;transform:translateY(14px)}
+  .show{opacity:1!important}
+  #msg.on{opacity:1;transform:none}
+  button{font:inherit;color:#ffe6ee;background:rgba(255,255,255,.08);border:1px solid rgba(255,200,220,.35);border-radius:999px;padding:6px 12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;z-index:5}
+  #snd{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;font-size:16px}
+  #again{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);opacity:0;pointer-events:none;transition:opacity 1.5s;font-size:14px;font-family:inherit}
+  #again.on{opacity:1;pointer-events:auto}
+  #can{position:fixed;left:0;top:0;width:140px;height:100px;pointer-events:none;z-index:4;will-change:transform;opacity:0;transition:opacity .5s}
+  #can.vis{opacity:1}
+  #can svg{width:100%;height:100%;overflow:visible;transform-origin:10px 24px;transition:transform .28s cubic-bezier(.3,1.4,.5,1)}
+  #can.pour svg{transform:rotate(-26deg)}
+  .heart{position:fixed;bottom:-40px;pointer-events:none;z-index:3;opacity:0;animation:rise linear forwards}
+  @keyframes rise{0%{transform:translate(0,0) scale(.6);opacity:0}10%{opacity:.95}100%{transform:translate(var(--dx,30px),-112vh) scale(1.15);opacity:0}}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="to"></div>
+<div id="hint"></div>
+<div id="msg"></div>
+<div id="hearts"></div>
+<button id="snd" aria-label="toggle sound">&#128266;</button>
+<button id="again">&#8635; Water again?</button>
+<div id="can">
+<svg viewBox="0 0 140 100">
+  <defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9ddec"/><stop offset="1" stop-color="#4a98b8"/></linearGradient></defs>
+  <path d="M104 46 C136 40 138 82 104 80" fill="none" stroke="#3f86a6" stroke-width="7" stroke-linecap="round"/>
+  <path d="M46 74 L14 28" stroke="#4a98b8" stroke-width="8" stroke-linecap="round"/>
+  <ellipse cx="10" cy="22" rx="11" ry="4.5" transform="rotate(-55 10 22)" fill="#3f86a6"/>
+  <path d="M44 40h62a8 8 0 0 1 8 8v34a10 10 0 0 1-10 10H46a10 10 0 0 1-10-10V48a8 8 0 0 1 8-8z" fill="url(#cg)" stroke="#3a7b99" stroke-width="2"/>
+  <path d="M58 40C58 22 92 22 92 40" fill="none" stroke="#3f86a6" stroke-width="6" stroke-linecap="round"/>
+  <path d="M52 52v26" stroke="#fff" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="70" cy="62" r="3.2" fill="#24556b"/><circle cx="92" cy="62" r="3.2" fill="#24556b"/>
+  <path d="M75 70q6 6 12 0" fill="none" stroke="#24556b" stroke-width="2.4" stroke-linecap="round"/>
+  <ellipse cx="62" cy="70" rx="4.5" ry="2.8" fill="#ff9db8" opacity=".7"/><ellipse cx="100" cy="70" rx="4.5" ry="2.8" fill="#ff9db8" opacity=".7"/>
+</svg>
+</div>
 <script>
+/* ===== PERSONALIZE =====
+   Edit these two lines, or share a link like  index.html?to=Priya&msg=Happy%20birthday  */
+const DEFAULT_NAME = '';
+const DEFAULT_MESSAGE = 'You make everything bloom, kid';
+
+const qs = new URLSearchParams(location.search);
+const NAME = (qs.get('to') || DEFAULT_NAME).slice(0, 40);
+const FINAL_MSG = (qs.get('msg') || DEFAULT_MESSAGE).slice(0, 140);
 
 const TAU = Math.PI * 2;
-const cv = document.getElementById('gl');
-const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+const $ = id => document.getElementById(id);
+const cv = $('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: false });
+if (!gl) { document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff;font:16px sans-serif;padding:20px">Sorry, WebGL is not available in this browser.</p>'); throw new Error('no webgl'); }
 
 let _s = 20261110;
 function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+let _d = 91357;
+function drand() { _d = (_d * 1664525 + 1013904223) >>> 0; return _d / 4294967296; }
 const rnd = (a, b) => a + rand() * (b - a);
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -26,9 +77,15 @@ const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const LIGHT = norm([-0.35, 0.55, 0.78]);
+const DENS = Math.min(innerWidth, innerHeight) < 600 ? 0.7 : 1;
 
-const PTS = [], HAIR = [], CONN = [];
-const surfSamples = [];               
+/* point groups: P = surface points, H = hairs (lines), D = dew glints */
+const G = {};
+for (const k of ['base', 'wilt', 'bud', 'rev', 'bloom']) G[k] = { P: [], H: [], D: [], sp: false };
+G.wilt.sp = G.bud.sp = G.rev.sp = G.bloom.sp = true;   // these dissolve from centre outwards
+let cur = G.base;
+const CONN = [];
+const surfSamples = [];
 function put(arr, p, c, v, seed, flag) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag); }
 
 function frame(center, axis) {
@@ -61,7 +118,7 @@ function petalSurface(o) {
       + o.ruf * Math.sin(uc * o.fr + o.ph + v * 1.3) * v * v * smooth(0.15, 0.6, uc)
       + o.ruf * 0.5 * Math.sin(uc * o.fr * 2.3 + o.ph * 2 - v * 2.0) * Math.abs(v) * v * v * uc
       - 0.10 * Math.exp(-(v * v) / 0.02));
-    const sv = v * w;                      // across
+    const sv = v * w;
     const sideAmt = sv * ct - off * st, nAmt = sv * st + off * ct;
     const rad = rr + nr * nAmt, zloc = zz + nz * nAmt, tang = sideAmt + o.bend * uc * uc * o.L;
     return [ca * rad - sa * tang, sa * rad + ca * tang, zloc];
@@ -78,6 +135,7 @@ const C = {
 
 function addPetal(fr, o, mode, nPts, nHair) {
   const S = petalSurface(o);
+  nPts = nPts * DENS | 0;
   const spots = [];
   if (mode !== 'leaf') for (let i = 0; i < (mode === 'lily' ? 110 : 40); i++)
     spots.push([0.07 + 0.62 * Math.pow(rand(), 1.25), rnd(-0.8, 0.8), rnd(0.004, 0.011) * o.L]);
@@ -115,9 +173,11 @@ function addPetal(fr, o, mode, nPts, nHair) {
     }
     const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
     let sh = (0.36 + 0.8 * diff) * (0.55 + 0.45 * smooth(0, 0.3, u)) * (0.84 + 0.3 * rand());
-    if (rand() < 0.04) sh *= 1.5;                     // sparkle grains
+    if (rand() < 0.04) sh *= 1.5;
     c = [Math.min(1, c[0] * sh), Math.min(1, c[1] * sh), Math.min(1, c[2] * sh)];
-    put(PTS, W, c, [0, 0, 0], rand(), 0);
+    const sd = cur.sp ? 0.6 * rand() + 0.4 * u : rand();
+    put(cur.P, W, c, [0, 0, 0], sd, 0);
+    if (mode === 'lily' && front && u > 0.1 && drand() < 0.011) put(cur.D, W, [0.78, 0.93, 1], [drand(), 0, 0], sd, 0);
     if (i % 14 === 0) surfSamples.push(W);
   }
   for (let i = 0; i < nHair; i++) {
@@ -129,8 +189,8 @@ function addPetal(fr, o, mode, nPts, nHair) {
     const W = fr.pt(P), V = fr.dir(d).map(x => x * len);
     const base = mode === 'leaf' ? [0.45, 0.6, 0.3] : mode === 'wilt' ? [0.95, 0.88, 0.6] : [0.97, 0.8, 0.86];
     const tip = mode === 'leaf' ? [0.7, 0.8, 0.55] : [1, 0.95, 0.96];
-    const seed = rand();
-    put(HAIR, W, base, V, seed, 0); put(HAIR, W, tip, V, seed, 1);
+    const seed = cur.sp ? 0.6 * rand() + 0.4 * u : rand();
+    put(cur.H, W, base, V, seed, 0); put(cur.H, W, tip, V, seed, 1);
   }
 }
 
@@ -147,6 +207,7 @@ function petalOpts(L, az, inner, droop) {
 
 function addStamens(fr, L) {
   const base = rnd(0, TAU);
+  const sdf = () => cur.sp ? 0.15 + 0.5 * rand() : rand();
   for (let i = 0; i < 7; i++) {
     const pist = i === 6, a = pist ? rnd(0, TAU) : base + i * TAU / 6 + rnd(-.25, .25);
     const len = L * (pist ? 0.78 : rnd(0.55, 0.68)), spread = pist ? 0.12 : rnd(0.28, 0.42);
@@ -156,16 +217,16 @@ function addStamens(fr, L) {
       const t = rand(), p = at(t), j = 0.007 * L;
       const c = pist ? [0.72, 0.8, 0.42] : mix3([0.80, 0.86, 0.36], [0.97, 0.80, 0.2], t);
       const sh = rnd(0.7, 1.15);
-      put(PTS, fr.pt([p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)]), c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+      put(cur.P, fr.pt([p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)]), c.map(x => Math.min(1, x * sh)), [0, 0, 0], sdf(), 0);
     }
     const tip = at(1), t0 = at(0.96), ax = norm([tip[0] - t0[0], tip[1] - t0[1], tip[2] - t0[2]]);
     const side = norm(cross(ax, [ca, sa, 0.3]));
-    for (let k = 0; k < (pist ? 160 : 420); k++) {     // anther / stigma
+    for (let k = 0; k < (pist ? 160 : 420); k++) {
       const s = rnd(-1, 1), th = rnd(0, TAU), rr = (pist ? 0.022 : 0.02) * L * Math.sqrt(1 - s * s);
       const along = pist ? ax : side, o2 = cross(along, pist ? side : ax), hl = (pist ? 0.02 : 0.075) * L;
       const p = [0, 1, 2].map(q => tip[q] + along[q] * s * hl + (o2[q] * Math.cos(th) + (pist ? side[q] : ax[q]) * Math.sin(th)) * rr);
       const c = pist ? [0.45, 0.5, 0.22] : mix3([0.55, 0.2, 0.05], [0.9, 0.5, 0.15], rand());
-      put(PTS, fr.pt(p), c, [0, 0, 0], rand(), 0);
+      put(cur.P, fr.pt(p), c, [0, 0, 0], sdf(), 0);
     }
   }
 }
@@ -187,7 +248,8 @@ function addLeaf(origin, axis, az, L) {
 
 function addBud(center, axis, L) {
   const fr = frame(center, axis);
-  for (let i = 0; i < 9000; i++) {
+  const nb = 9000 * DENS | 0;
+  for (let i = 0; i < nb; i++) {
     const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
     const rad = 0.17 * L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
     const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
@@ -195,23 +257,25 @@ function addBud(center, axis, L) {
     let c = mix3([0.28, 0.46, 0.14], [0.88, 0.84, 0.3], smooth(0.05, 0.55, s));
     if (rib < -0.75) c = mix3(c, [0.3, 0.4, 0.1], 0.6);
     const sh = (0.3 + 0.8 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(0.85, 1.15);
-    put(PTS, p, c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+    put(cur.P, p, c.map(x => Math.min(1, x * sh)), [0, 0, 0], cur.sp ? 0.6 * rand() + 0.4 * s : rand(), 0);
     if (i % 14 === 0) surfSamples.push(p);
     if (i % 22 === 0) {
       const d = fr.dir(norm([Math.cos(th) + rnd(-.4, .4), Math.sin(th) + rnd(-.4, .4), rnd(-.3, .5)])).map(x => x * L * rnd(0.02, 0.05));
-      const seed = rand(); put(HAIR, p, [0.9, 0.88, 0.5], d, seed, 0); put(HAIR, p, [1, 1, 0.85], d, seed, 1);
+      const seed = cur.sp ? 0.6 * rand() + 0.4 * s : rand();
+      put(cur.H, p, [0.9, 0.88, 0.5], d, seed, 0); put(cur.H, p, [1, 1, 0.85], d, seed, 1);
     }
   }
 }
 
 function addStem(a, ctrl, b, rad) {
-  for (let i = 0; i < 4200; i++) {
+  const ns = 4200 * DENS | 0;
+  for (let i = 0; i < ns; i++) {
     const t = rand(), m = 1 - t, th = rnd(0, TAU);
     const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
     const n = [Math.cos(th), 0, Math.sin(th)];
     const p = [c[0] + n[0] * rad, c[1], c[2] + n[2] * rad];
     const sh = (0.25 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.8, 1.15);
-    put(PTS, p, [0.22 * sh, 0.42 * sh, 0.13 * sh], [0, 0, 0], rand(), 0);
+    put(cur.P, p, [0.22 * sh, 0.42 * sh, 0.13 * sh], [0, 0, 0], cur.sp ? 0.6 * rand() + 0.4 * (1 - t) : rand(), 0);
     if (i % 40 === 0) surfSamples.push(p);
   }
 }
@@ -225,18 +289,19 @@ function buildScene() {
   ];
   const wilt = { c: [0.78, -0.8, -0.1], a: [0.22, -0.95, 0.2], L: 0.95 };
   const bud = { c: [0.34, 1.2, -0.3], a: [0.25, 0.95, 0.15], L: 0.72 };
-  for (const f of [...F, wilt, bud]) {
-    const ax = norm(f.a), back = [f.c[0] - ax[0] * 0.7, f.c[1] - ax[1] * 0.7 - 0.3, f.c[2] - ax[2] * 0.7];
-    addStem(f.c, back, root, 0.032);
-  }
+  const stemFor = f => { const ax = norm(f.a), back = [f.c[0] - ax[0] * 0.7, f.c[1] - ax[1] * 0.7 - 0.3, f.c[2] - ax[2] * 0.7]; addStem(f.c, back, root, 0.032); };
+  cur = G.base; F.forEach(stemFor);
+  cur = G.wilt; stemFor(wilt);
+  cur = G.bud; stemFor(bud);
+  cur = G.base;
   addLeaf([0.05, 0.75, -0.3], [0.2, 0.9, 0.3], 0.3, 0.9);
   addLeaf([0.1, -0.2, -0.3], [-0.1, 0.9, 0.3], 2.6, 0.85);
   addLeaf([0.2, -0.5, -0.35], [0.5, 0.7, 0.3], 0.0, 0.95);
   addLeaf([0.1, -1.4, -0.3], [-0.5, 0.6, 0.4], 3.3, 0.8);
   addLeaf([0.55, 0.9, -0.4], [0.6, 0.6, 0.2], 0.4, 0.7);
-  addBud(bud.c, bud.a, bud.L);
-  addLily(wilt.c, wilt.a, wilt.L, { wilt: true, n: 9000 });
-  for (const f of F) addLily(f.c, f.a, f.L);
+  cur = G.bud; addBud(bud.c, bud.a, bud.L);
+  cur = G.wilt; addLily(wilt.c, wilt.a, wilt.L, { wilt: true, n: 9000 });
+  cur = G.base; for (const f of F) addLily(f.c, f.a, f.L);
 
   const bins = new Map(), bh = 0.022;
   surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
@@ -252,12 +317,20 @@ function buildScene() {
     put(CONN, [b[0], b[1], z], col, [0, 0, 0], rand(), 0);
     made++;
   }
+
+  /* the healthy versions that the thirsty lily and the bud turn into */
+  const rev = { c: [0.92, -0.95, -0.02], a: [0.5, 0.4, 0.75], L: 0.9 };
+  const bloom = { c: [0.46, 1.02, -0.22], a: [0.2, 0.5, 0.84], L: 0.78 };
+  cur = G.rev; stemFor(rev); addLily(rev.c, rev.a, rev.L, { n: 9000 });
+  cur = G.bloom; stemFor(bloom); addLily(bloom.c, bloom.a, bloom.L, { n: 7000 });
+  cur = G.base;
 }
 buildScene();
 
+/* ================= shaders ================= */
 const VS = `
 attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
-uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uGate, uRev, uKind, uDew;
 varying vec4 vC;
 vec3 flow(vec3 p, float t){
   return vec3(
@@ -267,76 +340,354 @@ vec3 flow(vec3 p, float t){
 }
 void main(){
   float s = aSF.x, tip = aSF.y;
+  float vis = 1.0, e = 0.0, twk = 1.0;
+  if (uGate > 0.5) {
+    vis = (uGate < 1.5) ? step(uRev, s) : step(s, uRev);
+    e = (1.0 - smoothstep(0.0, 0.04, abs(s - uRev))) * smoothstep(0.0, 0.03, uRev) * (1.0 - smoothstep(0.97, 1.0, uRev));
+  }
+  if (uKind > 0.5) { vis *= step(aVec.x, uDew); twk = 0.55 + 0.45*sin(uT*3.2 + s*80.0); }
   vec3 p = aPos;
-  p += 0.045 * flow(p, uT);                                   // slow breathing wobble
-  p += 0.012 * flow(p*3.7 + 4.0, uT*1.9);                     // finer ripple over the surface
-  p += 0.0035 * vec3(sin(uT*2.3 + s*90.0), cos(uT*2.9 + s*70.0), sin(uT*1.7 + s*50.0));  // grain shimmer
+  p += 0.045 * flow(p, uT);
+  p += 0.012 * flow(p*3.7 + 4.0, uT*1.9);
+  p += 0.0035 * vec3(sin(uT*2.3 + s*90.0), cos(uT*2.9 + s*70.0), sin(uT*1.7 + s*50.0));
   vec3 hv = aVec * uHair * (0.7 + 0.5*sin(uT*1.4 + s*40.0));
   hv += length(aVec) * 0.4 * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
   p += tip * hv;
   vec3 q = uR * p;
   float w = 6.0 - q.z;
-  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.22)*uF, (-q.z*0.15 - uBias)*w, w);
-  gl_PointSize = uPs * 6.0 / w;
-  vC = vec4(aCol, uAlpha * (1.0 - 0.45*tip));
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.7)*uF, (-q.z*0.15 - uBias)*w, w);
+  if (vis < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  gl_PointSize = uPs * 6.0 / w * (1.0 + 1.5*e + uKind*0.55*twk);
+  vec3 col = mix(aCol, vec3(1.0, 0.93, 0.62), e*0.85);
+  if (uKind > 0.5) col = mix(aCol, vec3(1.0), twk*twk*0.7);
+  vC = vec4(col, uAlpha * (1.0 - 0.45*tip));
 }`;
 const FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
+const VSX = `
+attribute vec2 aP; attribute vec4 aC; attribute float aS;
+uniform float uAsp, uPx; varying vec4 vC;
+void main(){ gl_Position = vec4(aP.x/uAsp, aP.y, 0.0, 1.0); gl_PointSize = aS*uPx; vC = aC; }`;
+const FSX = `precision mediump float; varying vec4 vC;
+void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard; float f = 1.0 - r; gl_FragColor = vec4(vC.rgb, vC.a*(0.6*f + 0.6*f*f)); }`;
+
 function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
-const prog = gl.createProgram();
-gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
-gl.linkProgram(prog); gl.useProgram(prog);
-const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
-const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair']) U[n] = gl.getUniformLocation(prog, n);
+function mk(vs, fs, names) {
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  names.forEach((n, i) => gl.bindAttribLocation(p, i, n));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+const prog = mk(VS, FS, ['aPos', 'aCol', 'aVec', 'aSF']);
+const progFX = mk(VSX, FSX, ['aP', 'aC', 'aS']);
+const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uGate', 'uRev', 'uKind', 'uDew']) U[n] = gl.getUniformLocation(prog, n);
+const UX = { uAsp: gl.getUniformLocation(progFX, 'uAsp'), uPx: gl.getUniformLocation(progFX, 'uPx') };
 
 function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
-const B = { pts: buf(PTS), hair: buf(HAIR), conn: buf(CONN) };
+const B = {};
+for (const k in G) { B[k] = { P: buf(G[k].P), H: buf(G[k].H), D: buf(G[k].D) }; G[k].P = G[k].H = G[k].D = null; }
+B.conn = buf(CONN);
+const fxBuf = gl.createBuffer();
+
 function bind(o) {
   gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44;
-  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
-  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
-  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
-  gl.enableVertexAttribArray(loc.aSF); gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+  for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24);
+  gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36);
+}
+/* draw one buffer. gate: 0 = always, 1 = old (dissolving away), 2 = new (appearing) */
+function dg(o, mode, gate, rev) {
+  if (!o.n) return;
+  gl.uniform1f(U.uGate, gate); gl.uniform1f(U.uRev, rev);
+  bind(o); gl.drawArrays(mode, 0, o.n);
 }
 
-let W, H, DPR;
+let W, H, DPR, ASP = 1, UF = 3;
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
   gl.viewport(0, 0, cv.width, cv.height);
+  ASP = cv.width / cv.height; UF = Math.min(2.3, 6 * ASP / 2.35);
 }
 addEventListener('resize', resize); resize();
 
-const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-addEventListener('pointermove', e => { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; });
-let paused = false, t = 0, last = performance.now();
-addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
+/* ================= game state ================= */
+const NEED = [300, 300];                       // droplets each plant needs
+const state = { hits: [0, 0], rev: [0, 0], done: [false, false], heat: [0, 0], acc: [0, 0], finished: false, dew: 0, dewT: 0, glow: 0, amb: 1 };
+const TG = [                                   // things a droplet can land on
+  { c: [0.92, -1.15, 0.05], r: 0.78, k: 0 },    // thirsty lily
+  { c: [0.42, 1.15, -0.2], r: 0.7, k: 1 },      // bud
+  { c: [-0.5, 0.8, 0.2], r: 0.95, k: -1 },
+  { c: [0.52, 0.2, 0.3], r: 0.95, k: -1 },
+  { c: [-0.6, -0.85, 0.15], r: 0.9, k: -1 },
+];
+const TGS = [];
+let Rm = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+function project(p) {
+  const x = Rm[0] * p[0] + Rm[3] * p[1] + Rm[6] * p[2], y = Rm[1] * p[0] + Rm[4] * p[1] + Rm[7] * p[2], z = Rm[2] * p[0] + Rm[5] * p[1] + Rm[8] * p[2];
+  const k = UF / (6 - z);
+  return [x * k, (y + 0.7) * k, k];
+}
+function computeTargets() { TGS.length = 0; for (const T of TG) { const p = project(T.c); TGS.push({ x: p[0], y: p[1], r: T.r * p[2], k: T.k }); } }
 
+/* ================= audio ================= */
+let AC = null, master = null, pourGain = null, muted = false, lastPlink = 0;
+function initAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(AC.destination);
+    const len = AC.sampleRate * 2, b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = AC.createBufferSource(); src.buffer = b; src.loop = true;
+    const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7;
+    pourGain = AC.createGain(); pourGain.gain.value = 0;
+    src.connect(bp); bp.connect(pourGain); pourGain.connect(master); src.start();
+  } catch (e) { AC = null; }
+}
+function plink() {
+  const now = performance.now(); if (!AC || now - lastPlink < 70) return; lastPlink = now;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(), f = 700 + Math.random() * 900;
+  o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.8, t + 0.08);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.16);
+}
+function chime(freqs, step = 0.13, vol = 0.07) {
+  if (!AC) return;
+  const t0 = AC.currentTime + 0.02;
+  freqs.forEach((f, i) => {
+    const t = t0 + i * step, o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.2);
+  });
+}
+$('snd').onclick = () => { initAudio(); muted = !muted; $('snd').innerHTML = muted ? '&#128263;' : '&#128266;'; if (master) master.gain.value = muted ? 0 : 0.5; };
+
+/* ================= particles (screen space, units: 1 = half screen height) ================= */
+const FX = [];
+let FLY = [];
+const GRAV = 3.0;
+function mkFly(extra, pink) {
+  return { x: (Math.random() * 2 - 1) * (ASP + 0.1), y: Math.random() * 2.2 - 1.1, vx: (Math.random() - .5) * 0.05, vy: 0.01 + Math.random() * 0.04,
+    ph: Math.random() * 50, o: Math.random() * 6, s: 2.5 + Math.random() * 3.5, extra, cr: 1, cg: pink ? 0.7 : 0.9, cb: pink ? 0.8 : 0.5 };
+}
+for (let i = 0; i < 60; i++) FLY.push(mkFly(false, false));
+
+const MAXV = 6000, fxData = new Float32Array(MAXV * 7); let nv = 0;
+function pv(x, y, r, g, b, a, s) { if (nv >= MAXV) return; const o = nv * 7; fxData[o] = x; fxData[o + 1] = y; fxData[o + 2] = r; fxData[o + 3] = g; fxData[o + 4] = b; fxData[o + 5] = a; fxData[o + 6] = s; nv++; }
+
+const ptr = { x: 0, y: 0, down: false, seen: false, type: 'mouse' };
+const canEl = $('can');
+function tipScreen() { return [((ptr.x / W) * 2 - 1) * ASP, -(((ptr.y - 36) / H) * 2 - 1)]; }
+function emitDrop(vyBoost) {
+  const [sx, sy] = tipScreen();
+  if (FX.length > 1500) return;
+  FX.push({ k: 0, x: sx + (Math.random() - .5) * 0.05, y: sy - 0.02, vx: -0.12 + (Math.random() - .5) * 0.12, vy: -0.15 - Math.random() * 0.25 - (vyBoost || 0), grav: GRAV, age: 0, life: 4, cr: .55, cg: .82, cb: 1, a: .95, s: 4 + Math.random() * 2 });
+}
+function sparkAt(x, y, spread, up) {
+  FX.push({ k: 2, x: x + (Math.random() - .5) * spread, y: y + (Math.random() - .5) * spread, vx: (Math.random() - .5) * 0.06, vy: up, grav: -0.05, age: 0, life: 1 + Math.random() * 1.2, cr: 1, cg: .86, cb: .5, a: .9, s: 3.5 + Math.random() * 3 });
+}
+function burstAt(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU, sp = 0.15 + Math.random() * 0.55, pink = Math.random() < 0.4;
+    FX.push({ k: 2, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, grav: 0.25, age: 0, life: 0.9 + Math.random() * 0.9, cr: 1, cg: pink ? .6 : .88, cb: pink ? .75 : .5, a: 1, s: 3 + Math.random() * 3.5 });
+  }
+}
+function hit(k, p) {
+  const n = 4 + (Math.random() * 3 | 0);
+  for (let i = 0; i < n; i++) FX.push({ k: 1, x: p.x, y: p.y, vx: (Math.random() - .5) * 0.7, vy: 0.15 + Math.random() * 0.55, grav: 3.2, age: 0, life: 0.3 + Math.random() * 0.3, cr: .75, cg: .9, cb: 1, a: .9, s: 3 });
+  state.dewT = Math.min(1, state.dewT + 0.005);
+  if (k >= 0 && !state.done[k]) { state.hits[k]++; state.heat[k] = 1; }
+  plink();
+}
+function stepFX(dt) {
+  for (let i = FX.length - 1; i >= 0; i--) {
+    const p = FX[i]; p.age += dt;
+    p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    let dead = false;
+    if (p.k === 0) {
+      if (p.y < -1.15) dead = true;
+      else if (p.age > 0.05 && p.vy < 0) {
+        for (let j = 0; j < TGS.length; j++) {
+          const T = TGS[j], dx = p.x - T.x, dy = p.y - T.y;
+          if (dx * dx + dy * dy < T.r * T.r && Math.random() < 0.11) { hit(T.k, p); dead = true; break; }
+        }
+      }
+    } else if (p.age >= p.life) dead = true;
+    if (dead) { FX[i] = FX[FX.length - 1]; FX.pop(); }
+  }
+  for (const f of FLY) {
+    f.ph += dt;
+    f.x += (f.vx + Math.sin(f.ph * 0.7 + f.o) * 0.03) * dt; f.y += (f.vy + Math.cos(f.ph * 0.5 + f.o * 2) * 0.03) * dt;
+    if (f.x > ASP + 0.1) f.x = -ASP - 0.1; if (f.x < -ASP - 0.1) f.x = ASP + 0.1;
+    if (f.y > 1.1) f.y = -1.1; if (f.y < -1.1) f.y = 1.1;
+  }
+}
+function writeFX() {
+  nv = 0;
+  for (const f of FLY) pv(f.x, f.y, f.cr, f.cg, f.cb, (0.25 + 0.55 * (0.5 + 0.5 * Math.sin(f.ph * 1.6 + f.o))) * (state.finished ? 1 : 0.7) * state.amb, f.s);
+  for (const p of FX) {
+    if (p.k === 0) {
+      pv(p.x, p.y, p.cr, p.cg, p.cb, p.a, p.s);
+      pv(p.x - p.vx * 0.02, p.y - p.vy * 0.02, p.cr, p.cg, p.cb, p.a * 0.5, p.s * 0.8);
+      pv(p.x - p.vx * 0.04, p.y - p.vy * 0.04, p.cr, p.cg, p.cb, p.a * 0.25, p.s * 0.6);
+    } else if (p.k === 1) pv(p.x, p.y, p.cr, p.cg, p.cb, p.a * (1 - p.age / p.life), p.s);
+    else pv(p.x, p.y, p.cr, p.cg, p.cb, p.a * Math.sin(Math.PI * p.age / p.life), p.s);
+  }
+}
+
+/* ================= story: bloom, finale ================= */
+const hintEl = $('hint'), msgEl = $('msg'), againEl = $('again'), toEl = $('to');
+let pourTime = 0, finT = 0, heartT = 0;
+function setHint(text) { /* hints disabled */ }
+function updateHint() { /* hints disabled */ }
+if (NAME) { toEl.textContent = 'For ' + NAME; setTimeout(() => toEl.classList.add('show'), 600); }
+
+function heart() {
+  const s = document.createElement('span'); s.className = 'heart';
+  s.textContent = ['\u2665', '\u2665', '\u273F'][Math.random() * 3 | 0];
+  s.style.left = Math.random() * 100 + 'vw'; s.style.fontSize = (14 + Math.random() * 22) + 'px';
+  s.style.color = ['#ff7aa8', '#ff9ec0', '#ffd0e0', '#ff5c93'][Math.random() * 4 | 0];
+  s.style.animationDuration = (4 + Math.random() * 4) + 's'; s.style.setProperty('--dx', (Math.random() * 120 - 60) + 'px');
+  $('hearts').appendChild(s); setTimeout(() => s.remove(), 9000);
+}
+function plantDone(k) {
+  const T = TGS[k]; if (T) burstAt(T.x, T.y, 90);
+  chime([523.25, 659.25, 783.99], 0.12);
+  for (let i = 0; i < 6; i++) setTimeout(heart, i * 150);
+  if (state.done[0] && state.done[1]) finT = setTimeout(finish, 1300);
+}
+function finish() {
+  state.finished = true;
+  msgEl.textContent = FINAL_MSG; msgEl.classList.add('on'); againEl.classList.add('on');
+  chime([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.14, 0.08);
+  for (let i = 0; i < 28; i++) setTimeout(heart, i * 120);
+  for (let i = 0; i < 70; i++) FLY.push(mkFly(true, true));
+}
+function resetAll() {
+  state.hits = [0, 0]; state.rev = [0, 0]; state.done = [false, false]; state.heat = [0, 0]; state.finished = false; state.dewT = 0;
+  pourTime = 0; clearTimeout(finT); clearInterval(heartT);
+  msgEl.classList.remove('on'); againEl.classList.remove('on');
+  FLY = FLY.filter(f => !f.extra);
+}
+againEl.onclick = resetAll;
+
+function updateState(dt) {
+  for (let k = 0; k < 2; k++) {
+    const tgt = Math.min(1, state.hits[k] / NEED[k]);
+    state.rev[k] += (tgt - state.rev[k]) * (1 - Math.exp(-dt * 2.2));
+    if (!state.done[k] && tgt >= 1 && state.rev[k] > 0.994) { state.rev[k] = 1; state.done[k] = true; plantDone(k); }
+    state.heat[k] = Math.max(0, state.heat[k] - dt * 1.1);
+    state.acc[k] += 40 * state.heat[k] * dt;
+    const T = TGS[k];
+    while (state.acc[k] >= 1 && T) { state.acc[k]--; sparkAt(T.x, T.y, T.r * 1.4, 0.08 + Math.random() * 0.22); }
+  }
+  idleT = ptr.down ? 0 : idleT + dt;   // 3 s after pouring stops, dew and sparkles fade away
+  if (idleT > 3) state.dewT = 0;
+  state.amb += ((idleT > 3 ? 0 : 1) - state.amb) * (1 - Math.exp(-dt * 1.5));
+  state.dew += (state.dewT - state.dew) * (1 - Math.exp(-dt * 2));
+  const gt = 0.6 * (state.rev[0] + state.rev[1]) / 2 + (state.finished ? 0.4 : 0);
+  state.glow += (gt - state.glow) * (1 - Math.exp(-dt * 1.2));
+}
+
+/* ================= input ================= */
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+let idleT = 0, paused = false, t = 0, last = performance.now(), emitAcc = 0, hideT = 0;
+function setCan() { canEl.style.transform = 'translate(' + (ptr.x - 10) + 'px,' + (ptr.y - 60) + 'px)'; canEl.classList.add('vis'); }
+function setPtr(e) { ptr.x = e.clientX; ptr.y = e.clientY; ptr.type = e.pointerType || 'mouse'; ptr.seen = true; mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; }
+function stopPour() {
+  ptr.down = false; canEl.classList.remove('pour');
+  if (ptr.type !== 'mouse') { clearTimeout(hideT); hideT = setTimeout(() => canEl.classList.remove('vis'), 1400); }
+}
+addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('button')) return;
+  initAudio(); setPtr(e); ptr.down = true; clearTimeout(hideT);
+  canEl.classList.add('pour'); setCan();
+  for (let i = 0; i < 14; i++) emitDrop(Math.random() * 0.4);
+});
+addEventListener('pointermove', e => { setPtr(e); setCan(); });
+addEventListener('pointerup', stopPour);
+addEventListener('pointercancel', stopPour);
+addEventListener('blur', stopPour);
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (e.key === ' ') { paused = !paused; e.preventDefault(); }
+  else if (e.key === 'r' || e.key === 'R') resetAll();
+});
+
+/* ================= main loop ================= */
 function frameLoop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt;
+  const sdt = paused ? 0 : dt;
   mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
   const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
   const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
-  // R = Rx * Ry  (column-major)
   const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
-  const asp = cv.width / cv.height;
-  gl.depthMask(true);   // must be on, or the depth buffer is never cleared
-  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  Rm = R;
+  computeTargets();
+
+  if (!ptr.seen && TGS.length) {          // little demo: the can hovers over the thirsty lily
+    const T = TGS[0];
+    ptr.x = (T.x / ASP * 0.5 + 0.5) * W; ptr.y = (0.5 - (T.y + T.r * 1.5) * 0.5) * H + 36 + Math.sin(t * 2) * 7; setCan();
+  }
+  if (!paused) {
+    if (ptr.down) { pourTime += sdt; emitAcc += sdt * 120; while (emitAcc >= 1) { emitAcc--; emitDrop(0); } }
+    stepFX(sdt); updateState(sdt);
+  }
+  if (pourGain) pourGain.gain.setTargetAtTime(ptr.down && !muted ? 0.03 : 0, AC.currentTime, 0.08);
+
+  const g = state.glow;
+  gl.useProgram(prog);
+  gl.depthMask(true);
+  gl.clearColor(0.11 * g, 0.04 * g, 0.075 * g, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.uniformMatrix3fv(U.uR, false, R);
-  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
-  gl.uniform1f(U.uF, Math.min(6 / 2.0, 6 * asp / 1.8));
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, ASP); gl.uniform1f(U.uF, UF);
   gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5));
   gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
+  gl.uniform1f(U.uDew, state.dew);
+  const r0 = state.rev[0], r1 = state.rev[1];
 
   gl.disable(gl.BLEND); gl.depthMask(true);
-  gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uBias, 0);
-  bind(B.pts); gl.drawArrays(gl.POINTS, 0, B.pts.n);
+  gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uBias, 0); gl.uniform1f(U.uKind, 0);
+  dg(B.base.P, gl.POINTS, 0, 0);
+  if (r0 < 0.999) dg(B.wilt.P, gl.POINTS, 1, r0);
+  if (r0 > 0.001) dg(B.rev.P, gl.POINTS, 2, r0);
+  if (r1 < 0.999) dg(B.bud.P, gl.POINTS, 1, r1);
+  if (r1 > 0.001) dg(B.bloom.P, gl.POINTS, 2, r1);
+  if (state.dew > 0.01) {                     // dew glints
+    gl.uniform1f(U.uKind, 1); gl.uniform1f(U.uBias, 0.004);
+    dg(B.base.D, gl.POINTS, 0, 0);
+    if (r0 > 0.001) dg(B.rev.D, gl.POINTS, 2, r0);
+    if (r1 > 0.001) dg(B.bloom.D, gl.POINTS, 2, r1);
+    gl.uniform1f(U.uKind, 0);
+  }
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-  gl.uniform1f(U.uAlpha, 0.2);
-  bind(B.conn); gl.drawArrays(gl.LINES, 0, B.conn.n);
+  gl.uniform1f(U.uAlpha, 0.2); gl.uniform1f(U.uBias, 0);
+  dg(B.conn, gl.LINES, 0, 0);
   gl.uniform1f(U.uAlpha, 0.7); gl.uniform1f(U.uBias, 0.004);
-  bind(B.hair); gl.drawArrays(gl.LINES, 0, B.hair.n);
+  dg(B.base.H, gl.LINES, 0, 0);
+  if (r0 < 0.999) dg(B.wilt.H, gl.LINES, 1, r0);
+  if (r0 > 0.001) dg(B.rev.H, gl.LINES, 2, r0);
+  if (r1 < 0.999) dg(B.bud.H, gl.LINES, 1, r1);
+  if (r1 > 0.001) dg(B.bloom.H, gl.LINES, 2, r1);
+
+  writeFX();                                   // water, sparkles, fireflies
+  gl.useProgram(progFX);
+  gl.bindBuffer(gl.ARRAY_BUFFER, fxBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, fxData.subarray(0, nv * 7), gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 28, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 8);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+  gl.disableVertexAttribArray(3);
+  gl.uniform1f(UX.uAsp, ASP); gl.uniform1f(UX.uPx, DPR * Math.max(0.8, Math.min(W, H) / 800));
+  gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.drawArrays(gl.POINTS, 0, nv);
   requestAnimationFrame(frameLoop);
 }
 requestAnimationFrame(frameLoop);
